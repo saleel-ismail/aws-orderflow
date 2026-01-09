@@ -1,0 +1,64 @@
+{
+  "Comment": "Smart Order Workflow with SES and SNS",
+  "QueryLanguage": "JSONata",
+  "StartAt": "send order",
+  "States": {
+    "send order": {
+      "Type": "Task",
+      "Resource": "arn:aws:states:::lambda:invoke",
+      "Arguments": {
+        "FunctionName": "<arn:aws:lambda>$LATEST",
+        "Payload": "{% $states.input %}"
+      },
+      "Output": "{% {'orderId':$states.result.Payload.orderId,'customerEmail':$states.result.Payload.customerEmail,'amount':$states.result.Payload.amount,'status':$states.result.Payload.status} %}",
+      "Retry": [
+        {
+          "ErrorEquals": [
+            "Lambda.ServiceException",
+            "Lambda.AWSLambdaException",
+            "Lambda.SdkClientException",
+            "Lambda.TooManyRequestsException"
+          ],
+          "IntervalSeconds": 1,
+          "MaxAttempts": 3,
+          "BackoffRate": 2,
+          "JitterStrategy": "FULL"
+        }
+      ],
+      "Next": "send email"
+    },
+    "send email": {
+      "Type": "Task",
+      "Resource": "arn:aws:states:::lambda:invoke",
+      "Arguments": {
+        "FunctionName": "<arn:aws:lambda> :$LATEST",
+        "Payload": "{% $states.input %}"
+      },
+      "Output": "{% $states.result.Payload %}",
+      "Retry": [
+        {
+          "ErrorEquals": [
+            "Lambda.ServiceException",
+            "Lambda.AWSLambdaException",
+            "Lambda.SdkClientException",
+            "Lambda.TooManyRequestsException"
+          ],
+          "IntervalSeconds": 1,
+          "MaxAttempts": 3,
+          "BackoffRate": 2,
+          "JitterStrategy": "FULL"
+        }
+      ],
+      "Next": "SNS Publish"
+    },
+    "SNS Publish": {
+      "Type": "Task",
+      "Resource": "arn:aws:states:::sns:publish",
+      "Arguments": {
+        "TopicArn": "arn:aws:sns:ordernotification-topic",
+        "Message": "{% 'Order ' & $states.input.orderId & ' processed successfully for ' & $states.input.customerEmail %}"
+      },
+      "End": true
+    }
+  }
+}
